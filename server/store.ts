@@ -1,9 +1,11 @@
+import { createClient } from 'redis';
 import { env } from './env';
 
 /**
  * Tiny key/value abstraction. Locally (and on a single long-running server) it
- * is an in-memory map; on Vercel it can use Upstash Redis REST / Vercel KV so a
- * background job and a later poll can see the same data across instances.
+ * is an in-memory map; on Vercel it uses Redis (the Marketplace Redis
+ * integration injects REDIS_URL) so a background job and a later poll can see
+ * the same data across function instances.
  */
 export interface KeyValueStore {
   get(key: string): Promise<string | null>;
@@ -42,47 +44,64 @@ class MemoryStore implements KeyValueStore {
   }
 }
 
-class UpstashStore implements KeyValueStore {
-  constructor(
-    private readonly url: string,
-    private readonly token: string,
-  ) {}
+function makeClient() {
+  return createClient({
+    url: env.redisUrl,
+    ...(env.redisToken ? { password: env.redisToken } : {}),
+    socket: {
+      ...(env.redisTls ? { tls: true } : {}),
+      reconnectStrategy: (retries) => Math.min(retries * 100, 2_000),
+    },
+  });
+}
 
-  /** Upstash / Vercel KV REST: POST the command as a JSON array of arguments. */
-  private async command(...args: Array<string | number>): Promise<unknown> {
-    const response = await fetch(this.url, {
-      method: 'POST',
-      headers: {
-        authorization: `Bearer ${this.token}`,
-        'content-type': 'application/json',
-      },
-      body: JSON.stringify(args),
-      signal: AbortSignal.timeout(10_000),
+type Client = ReturnType<typeof makeClient>;
+
+class RedisStore implements KeyValueStore {
+  private clientPromise: Promise<Client> | null = null;
+
+  private async connect(): Promise<Client> {
+    const client = makeClient();
+    client.on('error', (error: unknown) => {
+      console.warn('[wrapped] redis error:', error instanceof Error ? error.message : error);
     });
 
-    if (!response.ok) throw new Error(`KV request failed (${response.status})`);
-    const body = (await response.json()) as { result?: unknown };
-    return body.result;
+    try {
+      await client.connect();
+    } catch (error) {
+      this.clientPromise = null;
+      throw error;
+    }
+    return client;
+  }
+
+  /** One shared connection per instance; retried on the next call if connect fails. */
+  private client(): Promise<Client> {
+    this.clientPromise ??= this.connect();
+    return this.clientPromise;
   }
 
   async get(key: string): Promise<string | null> {
-    const result = await this.command('GET', key);
-    return typeof result === 'string' ? result : null;
+    const value = await (await this.client()).get(key);
+    return typeof value === 'string' ? value : null;
   }
 
   async set(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-    const result = await this.command('SET', key, value, 'EX', ttlSeconds);
+    const result = await (await this.client()).set(key, value, {
+      expiration: { type: 'EX', value: ttlSeconds },
+    });
     return result === 'OK';
   }
 
   async setNX(key: string, value: string, ttlSeconds: number): Promise<boolean> {
-    const result = await this.command('SET', key, value, 'EX', ttlSeconds, 'NX');
+    const result = await (await this.client()).set(key, value, {
+      expiration: { type: 'EX', value: ttlSeconds },
+      condition: 'NX',
+    });
     return result === 'OK';
   }
 }
 
-export const storeIsPersistent = Boolean(env.kvUrl && env.kvToken);
+export const storeIsPersistent = Boolean(env.redisUrl);
 
-export const store: KeyValueStore = storeIsPersistent
-  ? new UpstashStore(env.kvUrl, env.kvToken)
-  : new MemoryStore();
+export const store: KeyValueStore = storeIsPersistent ? new RedisStore() : new MemoryStore();

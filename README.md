@@ -84,6 +84,8 @@ Set `APP_URL` to the public origin (for redirects after login) and `HACKATIME_RE
 vercel
 ```
 
+If the import UI asks for a framework, pick anything (Vite is fine) - the `vercel.json` in this repo overrides the project's framework, build command and output directory on every deployment.
+
 Set these environment variables in the Vercel project:
 
 ```
@@ -92,12 +94,11 @@ HACKATIME_CLIENT_SECRET=...
 HACKATIME_REDIRECT_URI=https://your-domain.com/api/auth/callback
 APP_URL=https://your-domain.com
 SESSION_SECRET=...
-KV_REST_API_URL=...        # Upstash Redis REST / Vercel KV
-KV_REST_API_TOKEN=...
+REDIS_URL=...            # Redis connection string (Vercel's Redis integration injects this)
 SLACK_BOT_TOKEN=...        # optional, for DMs
 ```
 
-Register the production callback URL on your Hackatime OAuth app too. The `vercel.json` entry bundles `web/dist` into the function and sets a 60s function limit - raise `maxDuration` on paid plans if your heartbeat history is huge. **KV is required on Vercel**: without it, a job started by one function instance is invisible to the next poll. Upstash's free tier is plenty.
+Register the production callback URL on your Hackatime OAuth app too. The `vercel.json` entry sets a 60s function limit - raise `maxDuration` on paid plans if your heartbeat history is huge. **Redis is required on Vercel**: without `REDIS_URL`, a job started by one function instance is invisible to the next poll. Add the [Redis integration](https://vercel.com/marketplace/redis) (free tier is plenty) and it injects the connection string for you.
 
 ## Slack notifications
 
@@ -133,8 +134,8 @@ server/           Elysia API
   index.ts        routes, OAuth, static serving
   hackatime.ts    Hackatime API client
   wrapped.ts      aggregation into wrapped data
-  jobs.ts         background collection jobs + KV records
-  store.ts        in-memory / Upstash KV abstraction
+  jobs.ts         background collection jobs + Redis records
+  store.ts        in-memory / Redis abstraction
   slack.ts        "wrapped is ready" notifications
   avatar.ts       profile picture proxy
   demo.ts         deterministic demo wrapped

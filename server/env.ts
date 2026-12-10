@@ -18,9 +18,11 @@ export const env = {
   cookieSecure: bool(process.env.COOKIE_SECURE, nodeEnv === 'production'),
   demoMode: bool(process.env.DEMO_MODE),
 
-  // Persistent job storage for serverless deployments (Upstash Redis REST / Vercel KV).
-  kvUrl: process.env.KV_REST_API_URL ?? process.env.UPSTASH_REDIS_REST_URL ?? '',
-  kvToken: process.env.KV_REST_API_TOKEN ?? process.env.UPSTASH_REDIS_REST_TOKEN ?? '',
+  // Persistent job storage for serverless deployments (Vercel's Redis
+  // integration injects REDIS_URL).
+  redisUrl: process.env.REDIS_URL ?? '',
+  redisToken: process.env.REDIS_TOKEN ?? '',
+  redisTls: bool(process.env.REDIS_TLS, (process.env.REDIS_URL ?? '').startsWith('rediss://')),
 
   // Slack notifications once a wrapped finishes collecting.
   slackBotToken: process.env.SLACK_BOT_TOKEN ?? '',

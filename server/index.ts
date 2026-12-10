@@ -294,7 +294,7 @@ if (!oauthConfigured) {
   console.warn('[wrapped] Hackatime OAuth is not configured - set HACKATIME_CLIENT_ID and HACKATIME_CLIENT_SECRET.');
 }
 if (!storeIsPersistent) {
-  console.warn('[wrapped] No KV store configured - background jobs only work on a single long-running instance.');
+  console.warn('[wrapped] No Redis configured (set REDIS_URL) - background jobs only work on a single long-running instance.');
 }
 
 export default app;
