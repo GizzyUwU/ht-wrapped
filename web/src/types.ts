@@ -36,7 +36,7 @@ export interface WrappedData {
   topLanguage: RankedEntry | null;
   topProject: RankedEntry | null;
   topEditor: RankedEntry | null;
-  editorWindow: 'year' | 'recent' | 'none';
+  editorWindow: 'year' | 'partial' | 'recent' | 'none';
   days: WrappedDay[];
 }
 

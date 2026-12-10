@@ -44,9 +44,44 @@ export interface WrappedData {
   topLanguage: RankedEntry | null;
   topProject: RankedEntry | null;
   topEditor: RankedEntry | null;
-  /** Where the editor breakdown came from: the full year, just the last 7 days, or nowhere. */
-  editorWindow: 'year' | 'recent' | 'none';
+  /**
+   * Where the editor breakdown came from: the full year (Hackatime was slow for
+   * some months), just the last 7 days, or nowhere.
+   */
+  editorWindow: 'year' | 'partial' | 'recent' | 'none';
   days: WrappedDay[];
+}
+
+/**
+ * Wall-clock budget for one build. The whole build runs inside a single Vercel
+ * function invocation, and Vercel kills that invocation (background work
+ * included) at maxDuration - 60s in vercel.json. Every upstream call is clamped
+ * to what is left of this budget and optional work is skipped once it runs out,
+ * so the job always finishes before the function does, even when Hackatime is
+ * slow or a year of data is huge.
+ */
+export const BUILD_BUDGET_MS = 42_000;
+
+class Budget {
+  private readonly deadline: number;
+
+  constructor(budgetMs: number = BUILD_BUDGET_MS) {
+    this.deadline = Date.now() + budgetMs;
+  }
+
+  remaining(): number {
+    return this.deadline - Date.now();
+  }
+
+  /** Per-request timeout that never outlives the budget. */
+  clamp(timeoutMs: number): number {
+    return Math.max(500, Math.min(timeoutMs, this.remaining()));
+  }
+
+  /** Whether there is enough budget left to bother starting a request. */
+  canSpare(minMs: number): boolean {
+    return this.remaining() >= minMs;
+  }
 }
 
 export class InvalidYearError extends Error {
@@ -174,48 +209,105 @@ export async function availableYears(token: string): Promise<YearSummary[]> {
 
 const EDITOR_CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_HEARTBEAT_GAP_SECONDS = 120;
+const MIN_REQUEST_MS = 1_000;
+const ME_TIMEOUT_MS = 10_000;
+const MAIN_TIMEOUT_MS = 15_000;
+const HEARTBEAT_WINDOW_TIMEOUT_MS = 12_000;
+const HEARTBEAT_CONCURRENCY = 4;
 
 const editorCache = new Map<
   string,
   { expiresAt: number; entries: RankedEntry[]; window: WrappedData['editorWindow'] }
 >();
 
+type EditorTotals = Map<string, { name: string; seconds: number }>;
+
+interface TimeWindow {
+  start: number;
+  end: number;
+}
+
 /**
- * Hackatime's summary endpoints only compute languages and projects, so editor
- * totals have to come from the raw heartbeat stream. This mirrors their own
- * attribution: each gap belongs to the heartbeat that ends it, capped at 2 min.
+ * Split a range into calendar-month windows (clipped to the range). A full year
+ * of raw heartbeats is too much for one request, so the year is collected in
+ * pieces that can be fetched in parallel.
  */
-function entriesFromHeartbeats(heartbeats: Heartbeat[]): StatsEntry[] {
+function monthWindows(range: YearRange): TimeWindow[] {
+  const start = Date.parse(range.startIso);
+  const end = Date.parse(range.endIso);
+  const windows: TimeWindow[] = [];
+
+  let cursor = start;
+  while (cursor <= end) {
+    const nextMonth = new Date(cursor);
+    nextMonth.setUTCMonth(nextMonth.getUTCMonth() + 1, 1);
+    nextMonth.setUTCHours(0, 0, 0, 0);
+    const windowEnd = Math.min(nextMonth.getTime() - 1, end);
+    windows.push({ start: cursor, end: windowEnd });
+    cursor = windowEnd + 1;
+  }
+
+  return windows;
+}
+
+/**
+ * Gap attribution for one window of heartbeats, mirroring Hackatime's own math:
+ * each gap belongs to the heartbeat that ends it, capped at 2 min. `carryIn` is
+ * the last heartbeat of the previous window, so gaps that straddle a window
+ * border are attributed exactly once and to the right editor. Returns the last
+ * heartbeat of this window (or `carryIn` when the window is empty).
+ */
+function addEditorGaps(
+  heartbeats: Heartbeat[],
+  carryIn: Heartbeat | undefined,
+  totals: EditorTotals,
+): Heartbeat | undefined {
   const ordered = heartbeats
     .filter((beat) => beat && Number.isFinite(beat.time) && beat.source_type !== 'test_entry' && beat.source_type !== 2)
     .sort((a, b) => a.time - b.time);
 
-  const totals = new Map<string, { name: string; seconds: number }>();
-
-  for (let i = 1; i < ordered.length; i += 1) {
-    const previous = ordered[i - 1]!;
-    const current = ordered[i]!;
-    const gap = current.time - previous.time;
-    if (!(gap > 0)) continue;
-
+  let previous = carryIn;
+  for (const current of ordered) {
+    const gap = previous ? current.time - previous.time : 0;
     const editor = current.editor?.trim();
-    if (!editor) continue;
-
-    const key = editor.toLowerCase();
-    const bucket = totals.get(key) ?? { name: editor, seconds: 0 };
-    bucket.seconds += Math.min(gap, MAX_HEARTBEAT_GAP_SECONDS);
-    totals.set(key, bucket);
+    if (previous && gap > 0 && editor) {
+      const key = editor.toLowerCase();
+      const bucket = totals.get(key) ?? { name: editor, seconds: 0 };
+      bucket.seconds += Math.min(gap, MAX_HEARTBEAT_GAP_SECONDS);
+      totals.set(key, bucket);
+    }
+    previous = current;
   }
 
-  return [...totals.values()].map((entry) => ({ name: entry.name, total_seconds: entry.seconds }));
+  return previous;
 }
 
+/** Run work over items with a bounded number of promises in flight. */
+async function pooled<T>(items: T[], limit: number, work: (item: T, index: number) => Promise<void>): Promise<void> {
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next;
+      next += 1;
+      await work(items[index]!, index);
+    }
+  });
+  await Promise.all(workers);
+}
+
+/**
+ * Hackatime's summary endpoints only compute languages and projects, so editor
+ * totals have to come from the raw heartbeat stream. The stream is fetched one
+ * month at a time (in parallel) so no single upstream call can eat the whole
+ * function budget; windows that fail or are skipped leave the rest untouched.
+ */
 async function collectEditors(
   token: string,
   apiKey: string,
   userId: string | number,
   year: number,
   range: YearRange,
+  budget: Budget,
 ): Promise<{ entries: RankedEntry[]; window: WrappedData['editorWindow'] }> {
   const cacheKey = `${userId}:${year}`;
   const cached = editorCache.get(cacheKey);
@@ -225,21 +317,53 @@ async function collectEditors(
   let entries: RankedEntry[] = [];
   let window: WrappedData['editorWindow'] = 'none';
 
-  try {
-    const response = await hackatime.heartbeats(token, range.startIso, range.endIso);
-    entries = rank(entriesFromHeartbeats(response.heartbeats ?? []));
-    if (entries.length > 0) window = 'year';
-  } catch (error) {
+  const windows = monthWindows(range);
+  const fetched: Array<Heartbeat[] | undefined> = new Array(windows.length);
+  let failed = 0;
+  let firstError: string | null = null;
+
+  await pooled(windows, HEARTBEAT_CONCURRENCY, async (span, index) => {
+    if (!budget.canSpare(MIN_REQUEST_MS)) return;
+    try {
+      const response = await hackatime.heartbeats(
+        token,
+        new Date(span.start).toISOString(),
+        new Date(span.end).toISOString(),
+        budget.clamp(HEARTBEAT_WINDOW_TIMEOUT_MS),
+      );
+      fetched[index] = response.heartbeats ?? [];
+    } catch (error) {
+      failed += 1;
+      firstError ??= error instanceof Error ? error.message : String(error);
+    }
+  });
+
+  if (failed > 0) {
     console.warn(
-      '[wrapped] could not read heartbeats for editor stats:',
-      error instanceof Error ? error.message : error,
+      `[wrapped] could not read heartbeats for editor stats: ${failed}/${windows.length} windows failed (${firstError})`,
     );
   }
 
+  // Merge window totals in chronological order, carrying the last heartbeat of
+  // each window into the next so border gaps are attributed exactly once.
+  const totals: EditorTotals = new Map();
+  let carry: Heartbeat | undefined;
+  let completed = 0;
+  for (const beats of fetched) {
+    if (!beats) continue;
+    carry = addEditorGaps(beats, carry, totals);
+    completed += 1;
+  }
+
+  entries = rank(
+    [...totals.values()].map((entry) => ({ name: entry.name, total_seconds: entry.seconds })),
+  );
+  if (entries.length > 0) window = completed === windows.length ? 'year' : 'partial';
+
   // The only other OAuth source is the WakaTime-style last-7-days stats.
-  if (entries.length === 0) {
+  if (entries.length === 0 && budget.canSpare(MIN_REQUEST_MS)) {
     try {
-      const recent = await hackatime.statsLast7Days(apiKey);
+      const recent = await hackatime.statsLast7Days(apiKey, budget.clamp(HEARTBEAT_WINDOW_TIMEOUT_MS));
       entries = rank(recent.data.editors);
       if (entries.length > 0) window = 'recent';
     } catch {
@@ -255,26 +379,29 @@ async function collectEditors(
 }
 
 export async function buildWrapped(accessToken: string, year: number): Promise<WrappedData> {
-  // `me` is the only call we hard-fail on: if it is unauthorized, the session is dead.
-  const me = await hackatime.me(accessToken);
+  const budget = new Budget();
   const range = yearRange(year);
 
+  // `me` is the only call we hard-fail on: if it is unauthorized, the session is dead.
   // The WakaTime-compatible endpoints want a user API key. The OAuth token can
   // mint one (or read the existing one), so use that when possible.
-  const apiKey = await hackatime.apiKey(accessToken).catch(() => accessToken);
+  const [me, apiKey] = await Promise.all([
+    hackatime.me(accessToken, budget.clamp(ME_TIMEOUT_MS)),
+    hackatime.apiKey(accessToken, budget.clamp(ME_TIMEOUT_MS)).catch(() => accessToken),
+  ]);
 
   const [profileResult, statsResult, summariesResult, streakResult, hoursResult] = await Promise.allSettled([
-    hackatime.profile(apiKey),
-    hackatime.stats(apiKey, 'my', range.startIso, range.endIso),
-    hackatime.summaries(apiKey, range.startDate, range.endDate),
-    hackatime.streak(accessToken),
-    hackatime.hours(accessToken, range.startDate, range.endDate),
+    hackatime.profile(apiKey, budget.clamp(MAIN_TIMEOUT_MS)),
+    hackatime.stats(apiKey, 'my', range.startIso, range.endIso, budget.clamp(MAIN_TIMEOUT_MS)),
+    hackatime.summaries(apiKey, range.startDate, range.endDate, budget.clamp(MAIN_TIMEOUT_MS)),
+    hackatime.streak(accessToken, budget.clamp(MAIN_TIMEOUT_MS)),
+    hackatime.hours(accessToken, range.startDate, range.endDate, budget.clamp(MAIN_TIMEOUT_MS)),
   ]);
 
   let stats = settledValue(statsResult);
-  if (!stats && me.slack_id) {
+  if (!stats && me.slack_id && budget.canSpare(MIN_REQUEST_MS)) {
     stats = await hackatime
-      .stats(apiKey, me.slack_id, range.startIso, range.endIso)
+      .stats(apiKey, me.slack_id, range.startIso, range.endIso, budget.clamp(MAIN_TIMEOUT_MS))
       .catch(() => null);
   }
 
@@ -310,7 +437,7 @@ export async function buildWrapped(accessToken: string, year: number): Promise<W
   let editors = rank(stats?.data.editors);
   let editorWindow: WrappedData['editorWindow'] = editors.length > 0 ? 'year' : 'none';
   if (editors.length === 0) {
-    const collected = await collectEditors(accessToken, apiKey, me.id, year, range);
+    const collected = await collectEditors(accessToken, apiKey, me.id, year, range, budget);
     editors = collected.entries;
     editorWindow = collected.window;
   }

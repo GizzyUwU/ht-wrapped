@@ -184,6 +184,12 @@ function EditorSlide(props: SlideProps) {
       <Show when={props.data.editorWindow === 'recent'}>
         <p class="footnote">Hackatime only exposes recent editor data over OAuth, so this breakdown is the last 7 days.</p>
       </Show>
+      <Show when={props.data.editorWindow === 'partial'}>
+        <p class="footnote">
+          Hackatime was slow to hand over some months of editor data, so this breakdown covers the parts we could
+          collect.
+        </p>
+      </Show>
     </article>
   );
 }

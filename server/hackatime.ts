@@ -110,46 +110,50 @@ export interface Last7DaysStatsResponse {
 }
 
 export const hackatime = {
-  me: (token: string) => request<HackatimeMe>('/api/v1/authenticated/me', token),
+  me: (token: string, timeoutMs?: number) => request<HackatimeMe>('/api/v1/authenticated/me', token, timeoutMs),
 
-  apiKey: (token: string) =>
-    request<{ token: string }>('/api/v1/authenticated/api_keys', token).then((response) => response.token),
+  apiKey: (token: string, timeoutMs?: number) =>
+    request<{ token: string }>('/api/v1/authenticated/api_keys', token, timeoutMs).then((response) => response.token),
 
-  streak: (token: string) => request<{ streak_days: number }>('/api/v1/authenticated/streak', token),
+  streak: (token: string, timeoutMs?: number) =>
+    request<{ streak_days: number }>('/api/v1/authenticated/streak', token, timeoutMs),
 
-  hours: (token: string, startDate: string, endDate: string) =>
+  hours: (token: string, startDate: string, endDate: string, timeoutMs?: number) =>
     request<{ total_seconds: number }>(
       `/api/v1/authenticated/hours?start_date=${encodeURIComponent(startDate)}&end_date=${encodeURIComponent(endDate)}`,
       token,
+      timeoutMs,
     ),
 
-  profile: (token: string) => request<HackatimeProfile>('/api/hackatime/v1/users/current', token),
+  profile: (token: string, timeoutMs?: number) =>
+    request<HackatimeProfile>('/api/hackatime/v1/users/current', token, timeoutMs),
 
-  stats: (token: string, username: string, start: string, end: string) => {
+  stats: (token: string, username: string, start: string, end: string, timeoutMs?: number) => {
     const query = new URLSearchParams({
       start_date: start,
       end_date: end,
       features: 'languages,projects,editors',
     });
-    return request<StatsResponse>(`/api/v1/users/${encodeURIComponent(username)}/stats?${query}`, token);
+    return request<StatsResponse>(`/api/v1/users/${encodeURIComponent(username)}/stats?${query}`, token, timeoutMs);
   },
 
-  summaries: (token: string, start: string, end: string) =>
+  summaries: (token: string, start: string, end: string, timeoutMs?: number) =>
     request<SummariesResponse>(
       `/api/hackatime/v1/users/current/summaries?start=${encodeURIComponent(start)}&end=${encodeURIComponent(end)}`,
       token,
+      timeoutMs,
     ),
 
   /** Raw heartbeats - the only OAuth endpoint that exposes editor data over a range. */
-  heartbeats: (token: string, startTime: string, endTime: string) =>
+  heartbeats: (token: string, startTime: string, endTime: string, timeoutMs?: number) =>
     request<HeartbeatsResponse>(
       `/api/v1/my/heartbeats?start_time=${encodeURIComponent(startTime)}&end_time=${encodeURIComponent(endTime)}`,
       token,
-      60_000,
+      timeoutMs,
     ),
 
-  statsLast7Days: (token: string) =>
-    request<Last7DaysStatsResponse>('/api/hackatime/v1/users/current/stats/last_7_days', token),
+  statsLast7Days: (token: string, timeoutMs?: number) =>
+    request<Last7DaysStatsResponse>('/api/hackatime/v1/users/current/stats/last_7_days', token, timeoutMs),
 };
 
 export interface TokenResponse {

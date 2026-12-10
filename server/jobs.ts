@@ -4,8 +4,12 @@ import { store } from './store';
 import { buildWrapped, type WrappedData } from './wrapped';
 
 const JOB_TTL_SECONDS = 60 * 60;
-/** A pending job older than this was probably killed by a function timeout. */
-const STALE_JOB_MS = 10 * 60 * 1000;
+/**
+ * A pending job older than this was killed with its function invocation. Builds
+ * are budgeted well under the function cap (see BUILD_BUDGET_MS), so anything
+ * still pending after a few minutes is dead and safe to replace.
+ */
+const STALE_JOB_MS = 3 * 60 * 1000;
 const LATEST_PREFIX = 'htw:latest:';
 const JOB_PREFIX = 'htw:job:';
 
