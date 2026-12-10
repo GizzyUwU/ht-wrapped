@@ -278,13 +278,19 @@ if (distDir) {
   );
 }
 
-app.listen(env.port);
+// Vercel's Elysia preset imports the app and serves it itself - listeners are
+// not supported there. Locally (and on any long-running host) we listen.
+if (!process.env.VERCEL) {
+  app.listen(env.port);
+  console.log(`[wrapped] API listening on http://localhost:${env.port}`);
+  console.log(`[wrapped] frontend: ${env.appUrl}`);
+}
 
-console.log(`[wrapped] API listening on http://localhost:${env.port}`);
-console.log(`[wrapped] frontend: ${env.appUrl}`);
 if (!oauthConfigured) {
   console.warn('[wrapped] Hackatime OAuth is not configured - set HACKATIME_CLIENT_ID and HACKATIME_CLIENT_SECRET.');
 }
 if (!storeIsPersistent) {
   console.warn('[wrapped] No KV store configured - background jobs only work on a single long-running instance.');
 }
+
+export default app;

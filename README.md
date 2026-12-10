@@ -71,7 +71,14 @@ Set `APP_URL` to the public origin (for redirects after login) and `HACKATIME_RE
 
 ## Deploying on Vercel
 
-Vercel's Bun runtime (beta) supports `Bun.serve()` and Elysia. The included `server.ts` + `vercel.json` use that runtime:
+**Choose the "Elysia" framework preset.** Not SolidStart (that's for Solid SSR apps with `@solidjs/start`), and not Vite (that's for a static-only frontend). This project is an Elysia backend that also serves the built frontend, and Vercel's Elysia preset deploys exactly that as one function.
+
+Vercel detects the preset from `server.ts` (which default-exports the Elysia app) and `vercel.json` pins it:
+
+- `"framework": "elysia"` - the app is the default export of `server.ts`; `app.listen()` is only used outside Vercel (Vercel serves the app itself)
+- `"bunVersion": "1.4.x"` - run the function on the Bun runtime (`Bun.file` is used for static files)
+- `"buildCommand": "bun run build"` - builds the frontend into `web/dist`
+- `includeFiles: "web/dist/**"` - ships the built frontend inside the function bundle
 
 ```bash
 vercel
