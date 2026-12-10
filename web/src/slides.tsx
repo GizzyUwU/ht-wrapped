@@ -1,7 +1,16 @@
-import { Show, createSignal, type Component } from 'solid-js';
+import { For, Show, createSignal, type Component } from 'solid-js';
 import { Avatar, BarList, Heatmap, Stat } from './components';
 import { downloadNodeAsPng } from './download';
 import { daysInYear, formatDate, formatDays, formatDuration, formatNumber, persona } from './format';
+import {
+  bestDayQuip,
+  coverQuip,
+  editorQuip,
+  hoursQuip,
+  languageQuip,
+  projectQuip,
+  streakQuip,
+} from './quip';
 import type { WrappedData } from './types';
 
 export interface SlideProps {
@@ -21,7 +30,7 @@ function CoverSlide(props: SlideProps) {
           <p class="muted">{props.data.user.github ? `@${props.data.user.github}` : 'a year in code'}</p>
         </div>
       </div>
-      <p class="cover-copy">Ready? Let's look back at everything you shipped this year.</p>
+      <p class="cover-copy">{coverQuip(props.data)}</p>
       <p class="slide-hint">press →</p>
     </article>
   );
@@ -55,8 +64,7 @@ function HoursSlide(props: SlideProps) {
         <p class="subgiant">and {parts().minutes} minutes. Every one of them counts.</p>
       </Show>
       <p class="lead">
-        That's <strong>{formatDays(props.data.totalSeconds)} days</strong> of your life with your hands on a keyboard - or at
-        least near one.
+        That's <strong>{formatDays(props.data.totalSeconds)} days</strong> of your life{hoursQuip(props.data)}
       </p>
       <Heatmap days={props.data.days} year={props.data.year} />
       <div class="stat-row">
@@ -80,8 +88,7 @@ function BestDaySlide(props: SlideProps) {
           <>
             <h2 class="big accent-text">{formatDuration(day().seconds)}</h2>
             <p class="lead">
-              on <strong>{formatDate(day().date)}</strong>. Your most productive day. Probably powered by one (1)
-              hyperfixation.
+              on <strong>{formatDate(day().date)}</strong>. {bestDayQuip(props.data)}
             </p>
           </>
         )}
@@ -110,11 +117,7 @@ function ProjectsSlide(props: SlideProps) {
         </h2>
       </Show>
       <Show when={props.data.topProject}>
-        {(project) => (
-          <p class="lead">
-            Top of the pile: <strong>{project().name}</strong> with {formatDuration(project().seconds)}.
-          </p>
-        )}
+        <p class="lead">{projectQuip(props.data)}</p>
       </Show>
       <Show
         when={count() > 0}
@@ -140,6 +143,9 @@ function LanguagesSlide(props: SlideProps) {
           </h2>
         )}
       </Show>
+      <Show when={props.data.languages.length > 0}>
+        <p class="lead">{languageQuip(props.data)}</p>
+      </Show>
       <Show when={props.data.languages.length > 0} fallback={<p class="lead">Nothing to rank yet.</p>}>
         <BarList entries={props.data.languages} limit={7} />
       </Show>
@@ -162,7 +168,7 @@ function EditorSlide(props: SlideProps) {
               <span class="accent-text">{editor().name}</span>, mostly.
             </h2>
             <p class="lead">
-              {formatDuration(editor().seconds)} in {editor().name}. Your editor knows things about you.
+              {formatDuration(editor().seconds)} in {editor().name}. {editorQuip(props.data)}
             </p>
           </>
         )}
@@ -185,6 +191,7 @@ function EditorSlide(props: SlideProps) {
 function StreakSlide(props: SlideProps) {
   const activePercent = () =>
     Math.min(100, (props.data.activeDays / daysInYear(props.data.year)) * 100);
+  const isCurrentYear = () => props.data.year === new Date().getFullYear();
 
   return (
     <article class="slide">
@@ -208,11 +215,25 @@ function StreakSlide(props: SlideProps) {
           </div>
         </div>
         <div class="streak-copy">
-          <h2 class="giant">
-            {props.data.streakDays}
-            <span class="giant-unit">day streak</span>
-          </h2>
-          <p class="lead">Current streak, as of right now. Don't touch grass - it ruins the graph.</p>
+          <div class="duo">
+            <Show when={isCurrentYear()}>
+              <div class="duo-item">
+                <p class="duo-value">
+                  {formatNumber(props.data.streakDays)}
+                  <span class="duo-unit">days</span>
+                </p>
+                <p class="duo-label">current streak</p>
+              </div>
+            </Show>
+            <div class="duo-item">
+              <p class="duo-value">
+                {formatNumber(props.data.longestStreakDays)}
+                <span class="duo-unit">days</span>
+              </p>
+              <p class="duo-label">longest streak in {props.data.year}</p>
+            </div>
+          </div>
+          <p class="lead">{streakQuip(props.data)}</p>
         </div>
       </div>
       <div class="stat-row">
@@ -240,6 +261,21 @@ function PersonaSlide(props: SlideProps) {
       </div>
     </article>
   );
+}
+
+function shareCells(data: WrappedData): Array<{ label: string; value: string; sub?: string }> {
+  return [
+    { label: 'Top language', value: data.topLanguage?.name ?? '–' },
+    { label: 'Top project', value: data.topProject?.name ?? '–' },
+    { label: 'Active days', value: formatNumber(data.activeDays) },
+    { label: 'Current streak', value: `${formatNumber(data.streakDays)} days` },
+    { label: 'Longest streak', value: `${formatNumber(data.longestStreakDays)} days` },
+    {
+      label: 'Best day',
+      value: formatDuration(data.bestDay?.seconds ?? 0),
+      sub: data.bestDay ? formatDate(data.bestDay.date) : undefined,
+    },
+  ];
 }
 
 function ShareSlide(props: SlideProps) {
@@ -275,27 +311,22 @@ function ShareSlide(props: SlideProps) {
         <p class="share-card-total">{formatDuration(props.data.totalSeconds)}</p>
         <p class="share-card-caption">of coding in {props.data.year}</p>
         <div class="share-card-grid">
-          <div>
-            <span>Top language</span>
-            <strong>{props.data.topLanguage?.name ?? '–'}</strong>
-          </div>
-          <div>
-            <span>Top project</span>
-            <strong>{props.data.topProject?.name ?? '–'}</strong>
-          </div>
-          <div>
-            <span>Active days</span>
-            <strong>{formatNumber(props.data.activeDays)}</strong>
-          </div>
-          <div>
-            <span>Streak</span>
-            <strong>{props.data.streakDays} days</strong>
-          </div>
+          <For each={shareCells(props.data)}>
+            {(cell) => (
+              <div>
+                <span>{cell.label}</span>
+                <strong>{cell.value}</strong>
+                <Show when={cell.sub}>
+                  <small>{cell.sub}</small>
+                </Show>
+              </div>
+            )}
+          </For>
         </div>
         <Heatmap days={props.data.days} year={props.data.year} compact />
-        <p class="share-card-footer">made with hackatime · hackatime.hackclub.com</p>
+        <p class="share-card-footer">Hackatime Wrapped - https://ht-wrapped.vercel.app</p>
       </div>
-
+{/*·*/}
       <div class="share-actions">
         <button type="button" class="primary-button" onClick={download} disabled={state() === 'working'}>
           {state() === 'working' ? 'Rendering…' : state() === 'done' ? 'Download again' : 'Download the photo'}

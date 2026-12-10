@@ -93,7 +93,7 @@ export function Landing() {
 
       <footer class="landing-footer">
         <p>
-          Built with <a href="https://hackatime.hackclub.com">Hackatime</a>. Not affiliated with Spotify, obviously.
+          Built by AI n Gizzy using <a href="https://hackatime.hackclub.com">Hackatime</a> data for statistics. Not affiliated with Spotify, obviously.
         </p>
       </footer>
     </main>

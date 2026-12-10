@@ -852,6 +852,45 @@ button {
   flex: 1;
 }
 
+.duo {
+  display: flex;
+  flex-wrap: wrap;
+  gap: clamp(24px, 5vw, 64px);
+}
+
+.duo-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.duo-value {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 700;
+  letter-spacing: -0.05em;
+  line-height: 0.9;
+  font-size: clamp(2.6rem, 7vw, 5.5rem);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.duo-unit {
+  font-size: clamp(0.95rem, 1.8vw, 1.4rem);
+  letter-spacing: 0;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.duo-label {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+}
+
 .ring {
   width: clamp(140px, 22vw, 190px);
   aspect-ratio: 1;
@@ -979,7 +1018,7 @@ button {
 
 .share-card {
   width: min(100%, 420px);
-  aspect-ratio: 4 / 5;
+  min-height: 560px;
   border-radius: 22px;
   padding: clamp(18px, 5vw, 30px);
   background: var(--bg-soft);
@@ -1079,6 +1118,14 @@ button {
   background: rgba(241, 196, 15, 0.14);
 }
 
+.share-card-grid div:nth-child(5) {
+  background: rgba(166, 51, 214, 0.16);
+}
+
+.share-card-grid div:nth-child(6) {
+  background: rgba(91, 192, 222, 0.14);
+}
+
 .share-card-grid span {
   color: var(--muted);
   font-size: 0.72em;
@@ -1092,6 +1139,11 @@ button {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.share-card-grid small {
+  color: var(--muted);
+  font-size: 0.78em;
 }
 
 .share-card .heatmap {
@@ -1151,7 +1203,6 @@ button {
   }
 
   .share-card {
-    aspect-ratio: auto;
     min-height: 420px;
   }
 }

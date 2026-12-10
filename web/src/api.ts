@@ -1,4 +1,4 @@
-import type { WrappedData } from './types';
+import type { WrappedData, YearSummary } from './types';
 
 export class ApiError extends Error {
   constructor(
@@ -35,22 +35,22 @@ async function getJson<T>(url: string): Promise<T> {
 const CACHE_PREFIX = 'hackatime-wrapped:v1:';
 const CACHE_TTL_MS = 30 * 60 * 1000;
 
-interface WrappedCacheEntry {
+interface WrappedCacheEntry<T> {
   savedAt: number;
-  data: WrappedData;
+  data: T;
 }
 
 function cacheKey(year: number, demo: boolean): string {
   return `${CACHE_PREFIX}${demo ? 'demo' : 'me'}:${year}`;
 }
 
-function readWrappedCache(key: string): WrappedData | null {
+function readCache<T>(key: string): T | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
 
-    const entry = JSON.parse(raw) as WrappedCacheEntry;
-    if (!entry?.savedAt || !entry.data || Date.now() - entry.savedAt > CACHE_TTL_MS) {
+    const entry = JSON.parse(raw) as WrappedCacheEntry<T>;
+    if (!entry?.savedAt || entry.data === undefined || Date.now() - entry.savedAt > CACHE_TTL_MS) {
       localStorage.removeItem(key);
       return null;
     }
@@ -60,9 +60,9 @@ function readWrappedCache(key: string): WrappedData | null {
   }
 }
 
-function writeWrappedCache(key: string, data: WrappedData): void {
+function writeCache<T>(key: string, data: T): void {
   try {
-    const entry: WrappedCacheEntry = { savedAt: Date.now(), data };
+    const entry: WrappedCacheEntry<T> = { savedAt: Date.now(), data };
     localStorage.setItem(key, JSON.stringify(entry));
   } catch {
     // Storage can be full or unavailable (private mode); caching is best effort.
@@ -143,16 +143,34 @@ async function loadWrapped(
 
     const data = (await response.json()) as WrappedData;
     handlers.onPending?.(null);
-    writeWrappedCache(key, data);
+    writeCache(key, data);
     return data;
   }
 
   throw new ApiError(504, 'still_collecting');
 }
 
+/** Which of the last years actually have activity (empty years are hidden). */
+export function fetchYears(demo: boolean): Promise<YearSummary[]> {
+  const key = `${CACHE_PREFIX}years:${demo ? 'demo' : 'me'}`;
+  const cached = readCache<YearSummary[]>(key);
+
+  const load = () =>
+    getJson<{ years: YearSummary[] }>(`/api/years${demo ? '?demo=1' : ''}`).then((payload) => {
+      writeCache(key, payload.years);
+      return payload.years;
+    });
+
+  if (cached) {
+    void load().catch(() => {});
+    return Promise.resolve(cached);
+  }
+  return load();
+}
+
 export function fetchWrapped(year: number, demo: boolean, handlers: WrappedHandlers = {}): Promise<WrappedData> {
   const key = cacheKey(year, demo);
-  const cached = readWrappedCache(key);
+  const cached = readCache<WrappedData>(key);
 
   if (!cached) return loadWrapped(year, demo, handlers, key);
 

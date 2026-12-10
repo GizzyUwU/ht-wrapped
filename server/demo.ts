@@ -1,4 +1,4 @@
-import { currentYear, yearRange, type RankedEntry, type WrappedData, type WrappedDay } from './wrapped';
+import { currentYear, longestStreak, yearRange, type RankedEntry, type WrappedData, type WrappedDay } from './wrapped';
 
 function mulberry32(seed: number): () => number {
   let state = seed;
@@ -104,6 +104,7 @@ export function demoWrapped(year: number): WrappedData {
     dailyAverageSeconds: days.length > 0 ? Math.round(totalSeconds / days.length) : 0,
     bestDay,
     streakDays: 19,
+    longestStreakDays: longestStreak(days),
     languages,
     projects,
     editors,

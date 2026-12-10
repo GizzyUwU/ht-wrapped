@@ -37,6 +37,7 @@ export interface WrappedData {
   dailyAverageSeconds: number;
   bestDay: WrappedDay | null;
   streakDays: number;
+  longestStreakDays: number;
   languages: RankedEntry[];
   projects: RankedEntry[];
   editors: RankedEntry[];
@@ -124,6 +125,51 @@ function pickName(me: HackatimeMe, displayName: string | null | undefined, usern
     me.emails?.[0]?.split('@')[0] ||
     'Hacker'
   );
+}
+
+const DAY_MS = 86_400_000;
+
+/** Longest run of consecutive calendar days with activity. */
+export function longestStreak(days: WrappedDay[]): number {
+  let best = 0;
+  let run = 0;
+  let previous: number | null = null;
+
+  for (const day of days) {
+    const time = Date.parse(`${day.date}T00:00:00Z`);
+    run = previous !== null && time - previous === DAY_MS ? run + 1 : 1;
+    if (run > best) best = run;
+    previous = time;
+  }
+
+  return best;
+}
+
+export const YEAR_LOOKBACK = 5;
+
+export interface YearSummary {
+  year: number;
+  /** null when Hackatime didn't answer for that year - treat as "has data". */
+  totalSeconds: number | null;
+}
+
+/** Which of the last few years have activity - used to hide empty years. */
+export async function availableYears(token: string): Promise<YearSummary[]> {
+  const years = Array.from({ length: YEAR_LOOKBACK }, (_, index) => currentYear() - index);
+  const totals = await Promise.allSettled(
+    years.map((year) => {
+      const range = yearRange(year);
+      return hackatime.hours(token, range.startDate, range.endDate);
+    }),
+  );
+
+  return years.map((year, index) => {
+    const result = totals[index]!;
+    return {
+      year,
+      totalSeconds: result.status === 'fulfilled' ? Math.round(result.value.total_seconds ?? 0) : null,
+    };
+  });
 }
 
 const EDITOR_CACHE_TTL_MS = 10 * 60 * 1000;
@@ -287,6 +333,7 @@ export async function buildWrapped(accessToken: string, year: number): Promise<W
     dailyAverageSeconds: activeDays > 0 ? Math.round(totalSeconds / activeDays) : 0,
     bestDay,
     streakDays: Math.round(streak?.streak_days ?? stats?.data.streak ?? 0),
+    longestStreakDays: longestStreak(days),
     languages,
     projects,
     editors,

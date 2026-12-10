@@ -8,7 +8,8 @@ Built with **SolidJS** (frontend), **ElysiaJS** (backend) and **Bun**. No databa
 
 - OAuth login with Hackatime (`profile read` scopes)
 - Year switcher (current year by default, previous years supported)
-- Slides for total hours, best day, projects, languages, editor, streak and a "persona"
+- Slides for total hours, best day, projects, languages, editor, streaks (current + longest) and a "persona"
+- A year picker that hides years with no coding activity
 - A final share card that renders to a high-res PNG and downloads
 - Background collection: you can close the tab and get a Slack ping when it's ready
 - A demo mode so you can preview the whole thing without credentials
@@ -120,8 +121,9 @@ Without either, everything still works - the page just says to come back later i
    - `/api/v1/users/my/stats` for total time, languages and projects
    - `/api/v1/my/heartbeats` for the editor breakdown (Hackatime's summary endpoints don't compute editors), with the 7-day stats endpoint as a fallback
    - `/api/hackatime/v1/users/current/summaries` for the day-by-day heatmap
-   - `/api/v1/authenticated/streak` and `/api/v1/authenticated/hours` as extra/fallback data
-5. The frontend renders the slides and the last slide exports your recap card with `html-to-image`.
+   - `/api/v1/authenticated/streak` for the current streak (the longest streak is computed from the daily data) and `/api/v1/authenticated/hours` as extra/fallback data
+5. `GET /api/years` probes the last few years with one lightweight `hours` call each, so empty years can be hidden from the picker.
+6. The frontend renders the slides and the last slide exports your recap card with `html-to-image`.
 
 API docs: <https://hackatime.hackclub.com/api-docs> · OAuth docs: <https://hackatime.hackclub.com/docs/oauth/oauth-apps>
 

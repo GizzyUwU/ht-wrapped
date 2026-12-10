@@ -9,7 +9,7 @@ import { authorizeUrl, exchangeCode, hackatime, HackatimeError } from './hackati
 import { getOrCreateWrappedJob } from './jobs';
 import { seal, unseal } from './session';
 import { storeIsPersistent } from './store';
-import { InvalidYearError, parseYear } from './wrapped';
+import { availableYears, currentYear, InvalidYearError, parseYear, YEAR_LOOKBACK } from './wrapped';
 
 const SESSION_COOKIE = 'htw_session';
 const STATE_COOKIE = 'htw_oauth_state';
@@ -158,6 +158,37 @@ const app = new Elysia()
         'x-content-type-options': 'nosniff',
       },
     });
+  })
+
+  .get('/api/years', async ({ query, request, set }) => {
+    const params = query as Record<string, string | undefined>;
+
+    if (params.demo === '1') {
+      return {
+        years: Array.from({ length: YEAR_LOOKBACK }, (_, index) => currentYear() - index).map((year) => ({
+          year,
+          totalSeconds: demoWrapped(year).totalSeconds,
+        })),
+      };
+    }
+
+    const token = await unseal(readCookies(request)[SESSION_COOKIE]);
+    if (!token) {
+      set.status = 401;
+      return { error: 'not_authenticated' };
+    }
+
+    try {
+      return { years: await availableYears(token) };
+    } catch (error) {
+      if (error instanceof HackatimeError && error.status === 401) {
+        set.status = 401;
+        return { error: 'session_expired' };
+      }
+      console.error('[wrapped] could not list years:', error);
+      set.status = 502;
+      return { error: 'hackatime_unavailable', message: 'Hackatime did not answer. Try again in a moment.' };
+    }
   })
 
   .get('/api/wrapped', async ({ query, request, set }) => {

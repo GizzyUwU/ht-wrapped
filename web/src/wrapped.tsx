@@ -1,6 +1,6 @@
-import { For, Show, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { ApiError, clearWrappedCache, fetchWrapped, type PendingWrapped } from './api';
+import { ApiError, clearWrappedCache, fetchWrapped, fetchYears, type PendingWrapped } from './api';
 import { slides } from './slides';
 import type { WrappedData } from './types';
 
@@ -52,11 +52,19 @@ export function WrappedView() {
   const canPrev = () => index() > 0;
   const canNext = () => index() < total - 1;
 
-  const years = () => {
-    const list = Array.from({ length: 5 }, (_, i) => currentYear - i);
-    if (!list.includes(year())) list.unshift(year());
-    return list;
-  };
+  const [yearSummaries] = createResource(() => fetchYears(demo));
+
+  const years = createMemo(() => {
+    const fallback = Array.from({ length: 5 }, (_, i) => currentYear - i);
+    const summaries = yearSummaries();
+
+    // Hide years without any coding activity; keep the selected year visible.
+    const visible = summaries
+      ? summaries.filter((summary) => summary.totalSeconds === null || summary.totalSeconds > 0).map((summary) => summary.year)
+      : fallback;
+
+    return visible.includes(year()) ? visible : [year(), ...visible];
+  });
 
   function goTo(next: number) {
     const clamped = Math.min(total - 1, Math.max(0, next));

@@ -29,6 +29,7 @@ export interface WrappedData {
   dailyAverageSeconds: number;
   bestDay: WrappedDay | null;
   streakDays: number;
+  longestStreakDays: number;
   languages: RankedEntry[];
   projects: RankedEntry[];
   editors: RankedEntry[];
@@ -37,4 +38,10 @@ export interface WrappedData {
   topEditor: RankedEntry | null;
   editorWindow: 'year' | 'recent' | 'none';
   days: WrappedDay[];
+}
+
+export interface YearSummary {
+  year: number;
+  /** null when Hackatime didn't answer for that year - treat as "has data". */
+  totalSeconds: number | null;
 }
