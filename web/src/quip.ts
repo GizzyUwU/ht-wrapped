@@ -16,9 +16,9 @@ export function coverQuip(data: WrappedData): string {
 
   return pick(
     [
-      { when: hours >= 500, line: 'A heroic amount of code happened this year. Time to relive it.' },
-      { when: hours >= 100, line: 'A very respectable pile of code. Time to relive it.' },
-      { when: hours > 0, line: 'Every commit counts. Time to relive them.' },
+      { when: hours >= 500, line: 'A heroic amount of code happened this year and it\'s time to relive it.' },
+      { when: hours >= 100, line: 'A very respectable pile of code and it\'s time to relive it.' },
+      { when: hours > 0, line: 'Every commit counts and it\'s time to relive them.' },
     ],
     "Ready? Let's look back at everything you shipped this year.",
   );
@@ -34,7 +34,7 @@ export function hoursQuip(data: WrappedData): string {
       { when: days >= 30, line: '. A whole month of it. Well spent.' },
       { when: days >= 7, line: '. More than a week of pure keyboard.' },
     ],
-    ' typing away. You don\u2019t like grass, do you?',
+    " typing away. You don't like grass, do you?",
   );
 }
 
@@ -48,7 +48,7 @@ export function bestDayQuip(data: WrappedData): string {
 
   return pick(
     [
-      { when: best >= 16 * 3600, line: "A sixteen-hour day, did you fraud? You can tell me but it's not a safe space" },
+      { when: best >= 16 * 3600, line: "A sixteen-hour day, did you fraud? You can tell me but it's not a safe space." },
       { when: best >= 12 * 3600, line: 'A twelve-hour banger, ever heard of grass?' },
       { when: ratio >= 3, line: `That's ${ratio.toFixed(1)}x your average day. You probably got hyperfixated on a bug or new feature, didn't you.` },
       { when: best >= 8 * 3600, line: 'Basically a double shift, please now shower.' },
@@ -68,7 +68,7 @@ export function projectQuip(data: WrappedData): string {
     [
       { when: !top, line: 'Nothing to rank yet.' },
       { when: share >= 0.6, line: `Full focus on ${top?.name ?? 'that one project'} I see.` },
-      { when: count === 1, line: `Just one project this year and it was${top?.name ?? 'it'}.` },
+      { when: count === 1, line: `Just one project this year and it was ${top?.name ?? 'it'}.` },
       { when: count >= 10, line: `${count} projects in rotation, quite a commitment issue you got there.` },
       { when: count >= 5, line: `${count} projects fought for attention and ${top?.name ?? 'One'} came out on top.` },
       { when: share >= 0.35, line: `Top of the pile was ${top?.name ?? 'it'} with ${formatDuration(top?.seconds ?? 0)}.` },
@@ -104,7 +104,7 @@ export function editorQuip(data: WrappedData): string {
       { when: (top?.percent ?? 0) >= 70, line: 'Got some loyalty I see. I respect that.' },
       { when: count >= 5, line: `${count} editors this year, variety is the spice.` },
       { when: count === 1, line: 'One editor to rule them all.' },
-      { when: (top?.percent ?? 0) >= 40, line: 'But there were a few side pieces along the way.' },
+      { when: (top?.percent ?? 0) >= 40, line: 'There were still a few side pieces along the way.' },
     ],
     'Your editor is stalking you.',
   );
@@ -117,10 +117,10 @@ export function streakQuip(data: WrappedData): string {
   if (data.year !== new Date().getFullYear()) {
     return pick(
       [
-        { when: longest >= 60, line: "A two-month unbroken run, at this point you just don't interactive with the world do you." },
-        { when: longest >= 30, line: 'A month-long run at its peak, grass was optional this year.' },
+        { when: longest >= 60, line: "A two-month unbroken run. At this point you just don't interactive with the world do you?" },
+        { when: longest >= 30, line: 'A month-long run at its peak; grass was optional this year.' },
         { when: longest >= 7, line: 'Week-long runs, over and over.' },
-        { when: longest <= 1, line: 'Short sprints, we do not judge.' },
+        { when: longest <= 1, line: "Short sprints, we don't judge." },
       ],
       'A year of showing upm, that kind of consistency compounds.',
     );
@@ -128,9 +128,9 @@ export function streakQuip(data: WrappedData): string {
 
   return pick(
     [
-      { when: current > longest, line: 'This streak started last year - it outgrew the calendar.' },
-      { when: current >= 30, line: 'A month and counting, grass is overrated anyway.' },
-      { when: current >= 7, line: 'Over a week and counting, do not touch grass it ruins the graph.' },
+      { when: current > longest, line: 'Your current streak outgrew your longest!' },
+      { when: current >= 30, line: 'A month and counting; grass is overrated anyway.' },
+      { when: current >= 7, line: "Over a week and counting. Don’t touch grass, it ruins the graph." },
       { when: current >= 2, line: 'A few solid days in a row, nice.' },
       { when: current === 0 && longest >= 7, line: 'The streak is resting and so are you. Atleast you got that longest streak still going for you.' },
       { when: current === 0, line: 'Anything but being locked in I see.' },
