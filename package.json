@@ -1,0 +1,30 @@
+{
+  "name": "hackatime-wrapped",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Your year in code, wrapped. A Hackatime year-in-review built with SolidJS and Elysia.",
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c magenta,cyan \"bun --hot server/index.ts\" \"vite --config web/vite.config.ts\"",
+    "dev:server": "bun --hot server/index.ts",
+    "dev:web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "start": "bun server/index.ts",
+    "typecheck": "tsc -p tsconfig.server.json && tsc -p web/tsconfig.json",
+    "check": "bun run typecheck && bun run build"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
+    "elysia": "^1.4.32",
+    "html-to-image": "^1.11.13",
+    "solid-js": "^1.9.20"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "concurrently": "^10.1.0",
+    "typescript": "^5.9.3",
+    "vite": "^8.4.2",
+    "vite-plugin-solid": "^2.11.17"
+  }
+}
