@@ -219,11 +219,15 @@ const app = new Elysia()
     for (const [name, value] of Object.entries(SECURITY_HEADERS)) set.headers[name] = value;
   });
 
-// Locally this lives next to the server source; on Vercel the function bundle
-// runs from /var/task with web/dist included alongside it.
-const distDir = [resolve(import.meta.dir, '../web/dist'), resolve(process.cwd(), 'web/dist'), resolve(process.cwd(), 'dist')].find(
-  (dir) => existsSync(dir),
-);
+// Locally this lives next to the server source; on Vercel the frontend is
+// served as static output and this stays unregistered inside the function.
+const distDir = [
+  typeof import.meta.dir === 'string' ? resolve(import.meta.dir, '../web/dist') : '',
+  resolve(process.cwd(), 'web/dist'),
+  resolve(process.cwd(), 'dist'),
+]
+  .filter(Boolean)
+  .find((dir) => existsSync(dir));
 
 if (distDir) {
   app.get('/*', async ({ request }) => {

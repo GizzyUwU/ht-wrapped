@@ -71,14 +71,14 @@ Set `APP_URL` to the public origin (for redirects after login) and `HACKATIME_RE
 
 ## Deploying on Vercel
 
-**Choose the "Elysia" framework preset.** Not SolidStart (that's for Solid SSR apps with `@solidjs/start`), and not Vite (that's for a static-only frontend). This project is an Elysia backend that also serves the built frontend, and Vercel's Elysia preset deploys exactly that as one function.
+**The project is a static frontend + one API function**, so Vercel's framework presets (Elysia, SolidStart, Vite) don't apply cleanly - `vercel.json` pins `"framework": null` ("Other") and wires everything explicitly. This is Vercel's documented pattern for a web-standard function serving a whole API:
 
-Vercel detects the preset from `server.ts` (which default-exports the Elysia app) and `vercel.json` pins it:
-
-- `"framework": "elysia"` - the app is the default export of `server.ts`; `app.listen()` is only used outside Vercel (Vercel serves the app itself)
-- `"bunVersion": "1.4.x"` - run the function on the Bun runtime (`Bun.file` is used for static files)
-- `"buildCommand": "bun run build"` - builds the frontend into `web/dist`
-- `includeFiles: "web/dist/**"` - ships the built frontend inside the function bundle
+- `api/index.ts` - a single Vercel Function with the web-standard `fetch` export that hands every request to the Elysia app (Elysia routes by URL, so all `/api/*` routes work unchanged)
+- `rewrites` - `/api/*` goes to the function (the request keeps its original path), everything else serves the built frontend with an SPA fallback
+- `outputDirectory: "web/dist"` - the frontend runs on Vercel's CDN, no function cold start for slides
+- `bunVersion: "1.4.x"` - the API function runs on the Bun runtime
+- `functions: { "api/index.ts": { maxDuration: 60 } }` - room for the year-of-heartbeats collection
+- `headers` - the same security headers the API sets locally
 
 ```bash
 vercel
@@ -127,8 +127,8 @@ API docs: <https://hackatime.hackclub.com/api-docs> · OAuth docs: <https://hack
 ## Project layout
 
 ```
-server.ts         Vercel Bun entrypoint
-vercel.json       Vercel Bun runtime config
+api/index.ts      Vercel Function entrypoint (web-standard fetch -> Elysia)
+vercel.json       Vercel config: static frontend + API function
 server/           Elysia API
   index.ts        routes, OAuth, static serving
   hackatime.ts    Hackatime API client
