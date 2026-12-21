@@ -1,4 +1,4 @@
-import { For, Show, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
+import { For, Show, createEffect, createMemo, createResource, createSignal, onCleanup, onMount } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { ApiError, clearWrappedCache, fetchWrapped, fetchYears, type PendingWrapped } from './api';
 import { slides } from './slides';
@@ -47,6 +47,15 @@ export function WrappedView() {
       },
     }),
   );
+
+  // /wrapped is a static route, so an unauthenticated visitor can land here
+  // directly. A 401 means there is no usable session: send them back home.
+  createEffect(() => {
+    const error = data.error;
+    if (error instanceof ApiError && error.status === 401) {
+      window.location.replace('/');
+    }
+  });
 
   const total = slides.length;
   const canPrev = () => index() > 0;
@@ -163,7 +172,7 @@ export function WrappedView() {
         </section>
       </Show>
 
-      <Show when={data.error}>
+      <Show when={data.error && !(data.error instanceof ApiError && data.error.status === 401)}>
         {(error) => {
           const apiError = () => error() as ApiError;
           return (
@@ -171,18 +180,9 @@ export function WrappedView() {
               <h1>Well, this is awkward.</h1>
               <p>{errorMessage(apiError())}</p>
               <div class="hero-actions">
-                <Show
-                  when={apiError().status === 401}
-                  fallback={
-                    <button type="button" class="primary-button" onClick={() => refetch(true)}>
-                      Try again
-                    </button>
-                  }
-                >
-                  <a class="primary-button" href="/api/auth/login" onClick={() => clearWrappedCache()}>
-                    Log in with Hackatime
-                  </a>
-                </Show>
+                <button type="button" class="primary-button" onClick={() => refetch(true)}>
+                  Try again
+                </button>
                 <a class="secondary-button" href="/">
                   Back home
                 </a>
